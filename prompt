@@ -1,0 +1,5 @@
+I want to mae an app that will run on my personal Pixel 7 to trac stats for my disc golf putting practice. I want to use this every evening when I do my practice to log my maes and misses and have the app trac putting percentages over time
+
+I want a screen for logging a new practice session, that allows me to specify what my batch size is (that is how many discs I am thorwng before retrieving,) and allows me to increment my total throws by that batch in one clic next to it will be a maes button to trac how many maes I made in that batch. it will live show mae percentages and total shows. When I'm done I hit save, I want it to as a couple questions: What baset I was using ( mae a page that allows me to add new baset types), what the wind level was from 0-10, any notes, etc.
+
+I want another page that graphs various stats
