@@ -1,0 +1,15 @@
+# Build output
+bin/
+gen/
+mir/
+internal-mir/
+external-mir/
+*.prg
+*.prg.debug.xml
+
+# Build logs
+build_out.txt
+build_err.txt
+
+# Private signing key — never commit this
+developer_key

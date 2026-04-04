@@ -1,0 +1,11 @@
+project.manifest = manifest.xml
+
+base.sourcePath = source
+base.resourcePath = resources
+
+# Target device
+base.personality = round_watch
+
+# Per-device overrides (none needed, vivoactive6 uses defaults)
+vivoactive6.sourcePath = source
+vivoactive6.resourcePath = resources

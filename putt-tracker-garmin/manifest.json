@@ -1,0 +1,24 @@
+{
+    "app": {
+        "id": "a3c4e2f1-8b7d-4c9a-b1e3-d2f5a8c9b0e4",
+        "name": "PuttTracker",
+        "uuid": "a3c4e2f1-8b7d-4c9a-b1e3-d2f5a8c9b0e4",
+        "type": "watch-app",
+        "minApiLevel": 3,
+        "targetApiLevel": 4
+    },
+    "devices": [
+        "vivoactive6"
+    ],
+    "permissions": [
+        "Communications"
+    ],
+    "products": [
+        {
+            "id": "vivoactive6",
+            "memory": {
+                "heap": 65536
+            }
+        }
+    ]
+}
