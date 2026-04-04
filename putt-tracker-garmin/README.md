@@ -1,99 +1,86 @@
 # Putt Tracker – Garmin Connect IQ
 
-A watch app for the **Garmin Vivoactive 6** (and compatible round-screen Garmin watches)
-that lets you record disc golf putting batches directly from your wrist.
+Companion watch app for the **Garmin Vivoactive 6**. Start a session from the phone app, then count makes and submit batches from your wrist. Batches sync to the phone automatically over Bluetooth via Garmin Connect Mobile.
 
 ---
 
 ## App Flow
 
 ```
-[Makes View]  →  [Distance View]  →  [Confirm View]  →  (loop back to Makes)
+[Wait Screen]  →  (phone sends start_session)  →  [Makes Screen]  →  (tap SUBMIT)  →  (loop)
+                                                        ↕ side button
+                                                   [Exit Screen]
 ```
 
-### Makes View
-- Shows a large make counter (0 – batchSize, default batchSize = 10)
-- **Swipe UP** or tap top-third of screen → +1 make (wraps from 0 to batchSize)
-- **Swipe DOWN** or tap bottom-third → −1 make
-- **Tap middle** or press SELECT button → advance to Distance screen
-- Bottom shows running session summary (# batches, overall %)
+### Wait Screen
+Shown on launch. Displays "Open Putt Tracker on your phone & start a session to sync." Pressing the side button exits the app. The watch has no standalone mode — a session must be started from the phone.
 
-### Distance View
-- Cycles through preset distances: 10, 15, 20, 25, 30, 40, 50, 60 ft
-- Same swipe/tap controls
-- Shows the makes from the current batch at the bottom as a reminder
+### Makes Screen
+- Large make counter (0 – batchSize), colour-coded: white < 50%, yellow ≥ 50%, green ≥ 70%
+- **Swipe UP** → +1 make (wraps batchSize → 0)
+- **Swipe DOWN** → −1 make (wraps 0 → batchSize)
+- **Tap anywhere** (except the Submit bar) → +1 make
+- **Tap the green SUBMIT bar** (bottom ~86px) → commits the batch and sends it to the phone
+- **Side button** → opens the Exit screen
+- Running batch count and overall make % shown when at least one batch is logged
 
-### Confirm View
-- Shows the batch summary with colour-coded make %
-- Press **SELECT** → logs the batch and returns to Makes screen
-- Press **BACK** → returns to Distance screen to adjust
+### Exit Screen
+- **Tap BACK** or press the side button → return to Makes screen
+- **Tap EXIT APP** (red bar) → exits the watch app; the phone session keeps running
 
 ---
 
-## Building & Installing (without the Connect IQ Store)
+## Phone → Watch Messages
+
+The phone app sends JSON messages via Garmin Connect Mobile:
+
+| `type`            | Effect                                           |
+|-------------------|--------------------------------------------------|
+| `start_session`   | Resets the session model and navigates to Makes  |
+| `sync_batch_size` | Updates `batchSize` mid-session; clamps makes    |
+
+The watch sends back `{ "type": "batch", "makes": N, "throws": N }` on each SUBMIT tap.
+
+---
+
+## Building
+
+The source lives in `putt-tracker-garmin/` inside the main repo.
 
 ### 1 – Install the Connect IQ SDK
 
-1. Download [Garmin Connect IQ SDK Manager](https://developer.garmin.com/connect-iq/sdk/)
-2. Run SDK Manager → install the latest SDK + the **Vivoactive 6** device definition
-3. Note your SDK path, e.g. `C:\Users\Sean\AppData\Roaming\Garmin\ConnectIQ\Sdks\connectiq-sdk-win-7.x.x`
+1. Download the [Garmin Connect IQ SDK Manager](https://developer.garmin.com/connect-iq/sdk/)
+2. Install the latest SDK + the **Vivoactive 6** device definition
 
-### 2 – Create a developer key (one-time)
-
-```powershell
-# In the SDK's bin folder:
-.\monkeyc.exe --generate-build-key "C:\Users\Sean\.garmin\developer_key"
-```
-
-Or use VS Code with the **Monkey C** extension which does this for you via the UI.
-
-### 3 – Build the .PRG file
+### 2 – Generate a developer key (one-time)
 
 ```powershell
-$sdk = "C:\Users\Sean\AppData\Roaming\Garmin\ConnectIQ\Sdks\connectiq-sdk-win-7.x.x"
-$key = "C:\Users\Sean\.garmin\developer_key.der"
-
-& "$sdk\bin\monkeyc.exe" `
-    --manifest "c:\git\putt-tracker-garmin\manifest.xml" `
-    --output   "c:\git\putt-tracker-garmin\PuttTracker.prg" `
-    --device   vivoactive6 `
-    --sdk      "$sdk" `
-    --private-key "$key" `
-    --warn-unused `
-    "c:\git\putt-tracker-garmin\source\*.mc"
+& "$sdk\bin\monkeyc.bat" --generate-build-key developer_key
 ```
 
-This produces `PuttTracker.prg`.
+The key is gitignored — don't commit it.
 
-### 4 – Sideload onto the watch (USB cable)
+### 3 – Build
 
-1. Connect your Vivoactive 6 to your PC via USB.
-2. It mounts as a drive (e.g. `D:\`).
-3. Copy `PuttTracker.prg` to `D:\GARMIN\APPS\`.
-4. Safely eject the watch.
-5. The app will appear in **Apps & Widgets** on the watch.
+```powershell
+$sdk = "$env:APPDATA\Garmin\ConnectIQ\Sdks\connectiq-sdk-win-<version>"
+& "$sdk\bin\monkeyc.bat" --jungle monkey.jungle `
+    --output PuttTracker.prg `
+    --device vivoactive6 `
+    --private-key developer_key
+```
 
-### 5 – Sideload via Bluetooth (no cable)
+### 4 – Sideload onto the watch
 
-Garmin supports sideloading via the **Connect IQ Developer App** on your phone:
+**USB:** Copy `PuttTracker.prg` to `GARMIN\APPS\` on the watch's mass-storage drive.
 
-1. Install **Connect IQ** app on your phone (separate from Garmin Connect).
-2. Enable developer mode: long-press the app icon → Settings → Developer Mode.
-3. In the SDK, run the **Connect IQ Device Simulator** or start a `connectiq` local server.
-4. Use the Connect IQ app's **Sideloading** feature to push the `.prg` directly to your
-   watch over Bluetooth.
-   
-Alternatively, the `monkeyc` CLI has a `--do-not-optimize` + simulator option, but for real
-hardware USB is the most reliable path.
+**Bluetooth:** Use the Connect IQ app on your phone with Developer Mode enabled to push the `.prg` wirelessly.
 
 ---
 
-## VS Code Setup (recommended for editing)
+## VS Code
 
-1. Install the [Monkey C](https://marketplace.visualstudio.com/items?itemName=garmin.monkey-c) extension.
-2. Open `c:\git\putt-tracker-garmin` as the workspace root.
-3. Press **F5** to run in the simulator (select Vivoactive 6 when prompted).
-4. The extension handles keygen and building automatically.
+Install the [Monkey C](https://marketplace.visualstudio.com/items?itemName=garmin.monkey-c) extension, open this folder as the workspace root, and press **F5** to run in the simulator.
 
 ---
 
