@@ -1,13 +1,26 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../db/database.dart';
 import '../models/session.dart';
 import '../models/batch.dart';
+import '../services/garmin_service.dart';
 
 class SessionProvider extends ChangeNotifier {
   final _db = DatabaseHelper();
+  final GarminService? _garmin;
+  StreamSubscription<Map<String, dynamic>>? _watchSub;
+
+  SessionProvider({GarminService? garminService}) : _garmin = garminService;
 
   List<Session> _sessions = [];
   List<Session> get sessions => _sessions;
+
+  Session? getSessionById(int id) {
+    for (final session in _sessions) {
+      if (session.id == id) return session;
+    }
+    return null;
+  }
 
   // ── Active session state ─────────────────────────────────────────────────
 
@@ -46,6 +59,32 @@ class SessionProvider extends ChangeNotifier {
     _currentBatchMakes = 0;
     _sessionActive = true;
     _photoPath = null;
+    // Tell the watch to start logging
+    _garmin?.sendStartSession(batchSize: _batchSize);
+    // Listen for batches submitted from the watch
+    _watchSub?.cancel();
+    _watchSub = _garmin?.batchStream.listen((msg) {
+      addWatchBatch(
+        msg['makes'] as int,
+        msg['throws'] as int,
+      );
+    });
+    notifyListeners();
+  }
+
+  /// Called when a batch is submitted from the Garmin watch.
+  void addWatchBatch(int makes, int throws) {
+    if (!_sessionActive) return;
+    _activeBatches = [
+      ..._activeBatches,
+      Batch(
+        sessionId: 0,
+        distance: _currentDistance,
+        throws: throws,
+        makes: makes,
+        createdAt: DateTime.now(),
+      ),
+    ];
     notifyListeners();
   }
 
@@ -63,6 +102,9 @@ class SessionProvider extends ChangeNotifier {
     _batchSize = s;
     // Clamp current makes to new batch size
     if (_currentBatchMakes > s) _currentBatchMakes = s;
+    if (_sessionActive) {
+      _garmin?.sendBatchSizeUpdate(batchSize: s);
+    }
     notifyListeners();
   }
 
@@ -74,10 +116,10 @@ class SessionProvider extends ChangeNotifier {
   }
 
   void decrementMake() {
-    if (_currentBatchMakes > 0) {
-      _currentBatchMakes--;
-      notifyListeners();
-    }
+    // Wrap: 0 → batchSize so hitting − a few times from full is quick
+    _currentBatchMakes =
+        _currentBatchMakes > 0 ? _currentBatchMakes - 1 : _batchSize;
+    notifyListeners();
   }
 
   void logBatch() {
@@ -92,6 +134,12 @@ class SessionProvider extends ChangeNotifier {
       ),
     ];
     _currentBatchMakes = 0;
+    notifyListeners();
+  }
+
+  void removeActiveBatchAt(int index) {
+    if (index < 0 || index >= _activeBatches.length) return;
+    _activeBatches = [..._activeBatches]..removeAt(index);
     notifyListeners();
   }
 
@@ -123,6 +171,8 @@ class SessionProvider extends ChangeNotifier {
         createdAt: b.createdAt,
       ));
     }
+    _watchSub?.cancel();
+    _watchSub = null;
     _sessionActive = false;
     _activeBatches = [];
     _currentBatchMakes = 0;
@@ -130,7 +180,29 @@ class SessionProvider extends ChangeNotifier {
     await load();
   }
 
+  Future<bool> deleteSavedBatch({
+    required int sessionId,
+    required int batchId,
+  }) async {
+    await _db.deleteBatch(batchId);
+    final remaining = await _db.getBatchesForSession(sessionId);
+    if (remaining.isEmpty) {
+      await _db.deleteSession(sessionId);
+      await load();
+      return false;
+    }
+    await load();
+    return true;
+  }
+
+  Future<void> updateSavedSession(Session session) async {
+    await _db.updateSession(session);
+    await load();
+  }
+
   void cancelSession() {
+    _watchSub?.cancel();
+    _watchSub = null;
     _sessionActive = false;
     _activeBatches = [];
     _currentBatchMakes = 0;

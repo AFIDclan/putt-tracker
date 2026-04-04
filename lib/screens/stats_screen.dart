@@ -71,7 +71,7 @@ class _StatsScreenState extends State<StatsScreen> {
                     padding: const EdgeInsets.all(16),
                     children: [
                       _ChartCard(
-                        title: 'Make % Over Time',
+                        title: 'Make % Over Time by Distance',
                         child: _MakePctLineChart(sessions: sessions),
                       ),
                       const SizedBox(height: 16),
@@ -138,6 +138,16 @@ class _ChartCard extends StatelessWidget {
   }
 }
 
+class _DistanceSessionPoint {
+  final int sessionIndex;
+  final double makePercentage;
+
+  const _DistanceSessionPoint({
+    required this.sessionIndex,
+    required this.makePercentage,
+  });
+}
+
 // ── Make % over time (line chart) ─────────────────────────────────────────────
 
 class _MakePctLineChart extends StatelessWidget {
@@ -145,109 +155,152 @@ class _MakePctLineChart extends StatelessWidget {
 
   const _MakePctLineChart({required this.sessions});
 
+  static const List<Color> _palette = [
+    Colors.blue,
+    Colors.green,
+    Colors.orange,
+    Colors.purple,
+    Colors.teal,
+    Colors.red,
+    Colors.indigo,
+  ];
+
   @override
   Widget build(BuildContext context) {
     final sorted = [...sessions]..sort((a, b) => a.date.compareTo(b.date));
 
-    if (sorted.length == 1) {
-      return Center(
-        child: Text(
-          '${sorted.first.makePercentage.toStringAsFixed(1)}%',
-          style: const TextStyle(
-            fontSize: 48,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      );
+    final byDistance = <double, List<_DistanceSessionPoint>>{};
+    for (var i = 0; i < sorted.length; i++) {
+      final perDistance = <double, _Tally>{};
+      for (final batch in sorted[i].batches) {
+        (perDistance[batch.distance] ??= _Tally())
+          ..throws += batch.throws
+          ..makes += batch.makes;
+      }
+      perDistance.forEach((distance, tally) {
+        byDistance.putIfAbsent(distance, () => []).add(
+              _DistanceSessionPoint(
+                sessionIndex: i,
+                makePercentage: tally.pct,
+              ),
+            );
+      });
     }
 
-    final spots = sorted
-        .asMap()
-        .entries
-        .map((e) => FlSpot(e.key.toDouble(), e.value.makePercentage))
-        .toList();
+    if (byDistance.isEmpty) {
+      return const Center(child: Text('No batch data yet.'));
+    }
+
+    final distances = byDistance.keys.toList()..sort();
 
     final interval =
         sorted.length > 8 ? (sorted.length / 6).ceilToDouble() : 1.0;
 
-    return LineChart(
-      LineChartData(
-        minY: 0,
-        maxY: 100,
-        clipData: const FlClipData.all(),
-        gridData: FlGridData(
-          show: true,
-          horizontalInterval: 25,
-          drawVerticalLine: false,
-          getDrawingHorizontalLine: (v) => FlLine(
-            color: Colors.white10,
-            strokeWidth: 1,
-          ),
-        ),
-        borderData: FlBorderData(show: false),
-        titlesData: FlTitlesData(
-          topTitles:
-              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          rightTitles:
-              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          leftTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              reservedSize: 36,
-              interval: 25,
-              getTitlesWidget: (v, _) => Text(
-                '${v.toInt()}%',
-                style: const TextStyle(fontSize: 10),
+    return Column(
+      children: [
+        Expanded(
+          child: LineChart(
+            LineChartData(
+              minY: 0,
+              maxY: 100,
+              clipData: const FlClipData.all(),
+              gridData: FlGridData(
+                show: true,
+                horizontalInterval: 25,
+                drawVerticalLine: false,
+                getDrawingHorizontalLine: (v) => FlLine(
+                  color: Colors.white10,
+                  strokeWidth: 1,
+                ),
               ),
-            ),
-          ),
-          bottomTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              reservedSize: 22,
-              interval: interval,
-              getTitlesWidget: (v, meta) {
-                final idx = v.toInt();
-                if (idx < 0 || idx >= sorted.length) {
-                  return const SizedBox.shrink();
-                }
-                return SideTitleWidget(
-                  axisSide: meta.axisSide,
-                  child: Text(
-                    DateFormat('M/d').format(sorted[idx].date),
-                    style: const TextStyle(fontSize: 9),
+              borderData: FlBorderData(show: false),
+              titlesData: FlTitlesData(
+                topTitles:
+                    const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                rightTitles:
+                    const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                leftTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize: 36,
+                    interval: 25,
+                    getTitlesWidget: (v, _) => Text(
+                      '${v.toInt()}%',
+                      style: const TextStyle(fontSize: 10),
+                    ),
                   ),
+                ),
+                bottomTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize: 22,
+                    interval: interval,
+                    getTitlesWidget: (v, meta) {
+                      final idx = v.toInt();
+                      if (idx < 0 || idx >= sorted.length) {
+                        return const SizedBox.shrink();
+                      }
+                      return SideTitleWidget(
+                        axisSide: meta.axisSide,
+                        child: Text(
+                          DateFormat('M/d').format(sorted[idx].date),
+                          style: const TextStyle(fontSize: 9),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+              lineBarsData: distances.asMap().entries.map((entry) {
+                final index = entry.key;
+                final distance = entry.value;
+                final points = byDistance[distance]!;
+                return LineChartBarData(
+                  spots: points
+                      .map(
+                        (point) => FlSpot(
+                          point.sessionIndex.toDouble(),
+                          point.makePercentage,
+                        ),
+                      )
+                      .toList(),
+                  isCurved: false,
+                  color: _palette[index % _palette.length],
+                  barWidth: 2.5,
+                  dotData: FlDotData(show: points.length <= 12),
                 );
-              },
+              }).toList(),
             ),
           ),
         ),
-        lineBarsData: [
-          LineChartBarData(
-            spots: spots,
-            isCurved: true,
-            color: Theme.of(context).colorScheme.primary,
-            barWidth: 2.5,
-            dotData: FlDotData(
-              show: true,
-              getDotPainter: (spot, percent, bar, index) =>
-                  FlDotCirclePainter(
-                radius: 3,
-                color: Theme.of(context).colorScheme.primary,
-                strokeWidth: 0,
-                strokeColor: Colors.transparent,
-              ),
-            ),
-            belowBarData: BarAreaData(
-              show: true,
-              color: Theme.of(context)
-                  .colorScheme
-                  .primary
-                  .withValues(alpha: 0.12),
-            ),
-          ),
-        ],
-      ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 10,
+          runSpacing: 4,
+          children: distances.asMap().entries.map((entry) {
+            final index = entry.key;
+            final distance = entry.value;
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 12,
+                  height: 12,
+                  decoration: BoxDecoration(
+                    color: _palette[index % _palette.length],
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  '${distance.toStringAsFixed(0)} ft',
+                  style: const TextStyle(fontSize: 11),
+                ),
+              ],
+            );
+          }).toList(),
+        ),
+      ],
     );
   }
 }
@@ -289,7 +342,7 @@ class _DistanceBarChart extends StatelessWidget {
             width: 22,
             borderRadius:
                 const BorderRadius.vertical(top: Radius.circular(4)),
-          ),
+            ),
         ],
       );
     }).toList();

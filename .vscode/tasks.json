@@ -1,0 +1,53 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "build release apk",
+			"type": "shell",
+			"command": "C:\\Users\\Sean\\.puro\\envs\\stable\\flutter\\bin\\flutter.bat",
+			"args": [
+				"build",
+				"apk",
+				"--release"
+			],
+			"isBackground": false,
+			"group": "build"
+		},
+		{
+			"label": "install release apk",
+			"type": "shell",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"$adb = \"$env:LOCALAPPDATA\\Android\\Sdk\\platform-tools\\adb.exe\"; $apk = \"c:\\git\\putt-tracker\\build\\app\\outputs\\flutter-apk\\app-release.apk\"; if (!(Test-Path $apk)) { Write-Output \"APK_MISSING\"; exit 1 }; $devices = @((& $adb devices | Select-Object -Skip 1 | Where-Object { $_ -match \"^(\\S+)\\s+device$\" } | ForEach-Object { if ($_ -match \"^(\\S+)\\s+device$\") { $Matches[1] } })); Write-Output (\"DEVICES=\" + ($devices -join \",\")); if ($devices.Count -eq 0) { Write-Output \"NO_DEVICE\"; exit 1 }; if ($devices.Count -gt 1) { Write-Output \"MULTIPLE_DEVICES\"; exit 1 }; & $adb -s $devices[0] install -r $apk; Write-Output (\"INSTALL_EXIT=\" + $LASTEXITCODE)"
+			],
+			"isBackground": false,
+			"group": "build"
+		},
+		{
+			"label": "adb devices list",
+			"type": "shell",
+			"command": "C:\\Users\\Sean\\AppData\\Local\\Android\\Sdk\\platform-tools\\adb.exe",
+			"args": [
+				"devices"
+			],
+			"isBackground": false,
+			"group": "build"
+		},
+		{
+			"label": "adb install release apk serial",
+			"type": "shell",
+			"command": "C:\\Users\\Sean\\AppData\\Local\\Android\\Sdk\\platform-tools\\adb.exe",
+			"args": [
+				"-s",
+				"27291FDH20005G",
+				"install",
+				"-r",
+				"c:\\git\\putt-tracker\\build\\app\\outputs\\flutter-apk\\app-release.apk"
+			],
+			"isBackground": false,
+			"group": "build"
+		}
+	]
+}

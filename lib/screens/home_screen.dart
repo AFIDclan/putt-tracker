@@ -1,4 +1,3 @@
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
@@ -14,77 +13,77 @@ import 'session_detail_screen.dart';
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
+  static const double _focusDistance = 30.0;
+
+  double? _makePctForDistance(Session session, double distance) {
+    var throws = 0;
+    var makes = 0;
+    for (final batch in session.batches) {
+      if (batch.distance != distance) continue;
+      throws += batch.throws;
+      makes += batch.makes;
+    }
+    if (throws == 0) return null;
+    return makes / throws * 100;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Consumer<SessionProvider>(
       builder: (context, sp, _) {
         final sessions = sp.sessions;
-        final lifetimeThrows =
-            sessions.fold<int>(0, (s, sess) => s + sess.totalThrows);
-        final lifetimeMakes =
-            sessions.fold<int>(0, (s, sess) => s + sess.totalMakes);
-        final lifetimePct = lifetimeThrows == 0
-            ? 0.0
-            : lifetimeMakes / lifetimeThrows * 100;
-        final bestSession = sessions.isEmpty
+        final lifetimeThrows30 = sessions.fold<int>(0, (sum, session) {
+          return sum +
+              session.batches
+                  .where((batch) => batch.distance == _focusDistance)
+                  .fold<int>(0, (batchSum, batch) => batchSum + batch.throws);
+        });
+        final lifetimeMakes30 = sessions.fold<int>(0, (sum, session) {
+          return sum +
+              session.batches
+                  .where((batch) => batch.distance == _focusDistance)
+                  .fold<int>(0, (batchSum, batch) => batchSum + batch.makes);
+        });
+        final lifetimePct30 = lifetimeThrows30 == 0
             ? null
-            : sessions
-                .reduce((a, b) => a.makePercentage >= b.makePercentage ? a : b);
+            : lifetimeMakes30 / lifetimeThrows30 * 100;
+        final sessionsWith30 = sessions
+            .where((session) =>
+                _makePctForDistance(session, _focusDistance) != null)
+            .toList();
+        final bestSession30 = sessionsWith30.isEmpty
+            ? null
+            : sessionsWith30.reduce(
+                (a, b) => _makePctForDistance(a, _focusDistance)! >=
+                        _makePctForDistance(b, _focusDistance)!
+                    ? a
+                    : b,
+              );
 
-        // ── 4 extra stats ──────────────────────────────────────────────────
-
-        // 1. Current hot streak (consecutive sessions >= 50%)
         int streak = 0;
-        for (final s in sessions) {
-          if (s.makePercentage >= 50) {
+        for (final session in sessions) {
+          final pct30 = _makePctForDistance(session, _focusDistance);
+          if (pct30 != null && pct30 >= 50) {
             streak++;
           } else {
             break;
           }
         }
 
-        // 2. Rolling 30-day average
         final cutoff30 = DateTime.now().subtract(const Duration(days: 30));
-        final recent30 =
-            sessions.where((s) => s.date.isAfter(cutoff30)).toList();
+        final recent30 = sessions
+            .where((session) => session.date.isAfter(cutoff30))
+            .where((session) =>
+                _makePctForDistance(session, _focusDistance) != null)
+            .toList();
         final avg30 = recent30.isEmpty
             ? null
-            : recent30.fold<double>(0, (s, sess) => s + sess.makePercentage) /
+            : recent30.fold<double>(
+                  0,
+                  (sum, session) =>
+                      sum + _makePctForDistance(session, _focusDistance)!,
+                ) /
                 recent30.length;
-
-        // 3. Consistency — standard deviation of session make %
-        String stdDevLabel = '—';
-        if (sessions.length >= 2) {
-          final mean = sessions.fold<double>(
-                  0, (s, sess) => s + sess.makePercentage) /
-              sessions.length;
-          final variance = sessions.fold<double>(
-                  0, (s, sess) => s + pow(sess.makePercentage - mean, 2)) /
-              sessions.length;
-          stdDevLabel = '±${sqrt(variance).toStringAsFixed(1)}pp';
-        }
-
-        // 4. Best distance (highest make % with >= 10 throws total)
-        final distMap = <double, (int throws, int makes)>{};
-        for (final s in sessions) {
-          for (final b in s.batches) {
-            final t = distMap[b.distance] ?? (0, 0);
-            distMap[b.distance] = (t.$1 + b.throws, t.$2 + b.makes);
-          }
-        }
-        double bestDistPct = -1;
-        double? bestDistFt;
-        distMap.forEach((dist, totals) {
-          if (totals.$1 >= 10) {
-            final pct = totals.$2 / totals.$1 * 100;
-            if (pct > bestDistPct) {
-              bestDistPct = pct;
-              bestDistFt = dist;
-            }
-          }
-        });
-        final bestDistLabel =
-            bestDistFt != null ? '${bestDistFt!.toStringAsFixed(0)} ft' : '—';
 
         return Scaffold(
           appBar: AppBar(
@@ -134,24 +133,27 @@ class HomeScreen extends StatelessWidget {
                     ),
                     const SizedBox(width: 10),
                     _StatCard(
-                      label: 'Lifetime %',
-                      value: '${lifetimePct.toStringAsFixed(1)}%',
+                      label: '30 ft %',
+                      value: lifetimePct30 == null
+                          ? '—'
+                          : '${lifetimePct30.toStringAsFixed(1)}%',
+                      subtitle: 'lifetime',
                     ),
                     const SizedBox(width: 10),
                     _StatCard(
-                      label: 'Best Session',
-                      value: bestSession == null
+                      label: 'Best 30 ft',
+                      value: bestSession30 == null
                           ? '—'
-                          : '${bestSession.makePercentage.toStringAsFixed(1)}%',
+                          : '${_makePctForDistance(bestSession30, _focusDistance)!.toStringAsFixed(1)}%',
                     ),
                   ],
                 ),
                 const SizedBox(height: 10),
-                // Secondary stats 2×2 grid
+                // Secondary stats row
                 Row(
                   children: [
                     _StatCard(
-                      label: 'Hot Streak',
+                      label: '30 ft Streak',
                       value: streak == 0
                           ? '—'
                           : '$streak ${streak == 1 ? 'session' : 'sessions'}',
@@ -159,30 +161,11 @@ class HomeScreen extends StatelessWidget {
                     ),
                     const SizedBox(width: 10),
                     _StatCard(
-                      label: '30-Day Avg',
+                      label: '30-Day 30 ft',
                       value: avg30 == null
                           ? '—'
                           : '${avg30.toStringAsFixed(1)}%',
-                      subtitle:
-                          '${recent30.length} session${recent30.length == 1 ? '' : 's'}',
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    _StatCard(
-                      label: 'Consistency',
-                      value: stdDevLabel,
-                      subtitle: 'std dev (lower = steadier)',
-                    ),
-                    const SizedBox(width: 10),
-                    _StatCard(
-                      label: 'Best Distance',
-                      value: bestDistLabel,
-                      subtitle: bestDistFt != null
-                          ? '${bestDistPct.toStringAsFixed(0)}% avg'
-                          : 'need ≥10 throws',
+                      subtitle: '30 ft only',
                     ),
                   ],
                 ),

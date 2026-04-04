@@ -3,21 +3,27 @@ import 'package:provider/provider.dart';
 import 'providers/basket_provider.dart';
 import 'providers/session_provider.dart';
 import 'screens/home_screen.dart';
+import 'services/garmin_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const PuttTrackerApp());
+  final garmin = GarminService();
+  await garmin.initialize();
+  runApp(PuttTrackerApp(garminService: garmin));
 }
 
 class PuttTrackerApp extends StatelessWidget {
-  const PuttTrackerApp({super.key});
+  final GarminService garminService;
+  const PuttTrackerApp({super.key, required this.garminService});
 
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => BasketProvider()..load()),
-        ChangeNotifierProvider(create: (_) => SessionProvider()..load()),
+        ChangeNotifierProvider(
+          create: (_) => SessionProvider(garminService: garminService)..load(),
+        ),
       ],
       child: MaterialApp(
         title: 'Putt Tracker',

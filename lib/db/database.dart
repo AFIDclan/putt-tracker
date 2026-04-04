@@ -167,4 +167,9 @@ class DatabaseHelper {
     );
     return rows.map(Batch.fromMap).toList();
   }
+
+  Future<void> deleteBatch(int id) async {
+    final db = await database;
+    await db.delete('batches', where: 'id = ?', whereArgs: [id]);
+  }
 }

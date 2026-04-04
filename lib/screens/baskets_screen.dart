@@ -28,21 +28,21 @@ class BasketsScreen extends StatelessWidget {
             itemCount: bp.baskets.length,
             separatorBuilder: (_, _) => const Divider(height: 1),
             itemBuilder: (context, i) {
+              // hint shown once above the list
               final basket = bp.baskets[i];
               return ListTile(
                 leading: _BasketAvatar(basket: basket),
                 title: Text(basket.name),
-                subtitle: basket.imagePath != null
-                    ? null
-                    : const Text(
-                        'Tap to add a photo',
-                        style: TextStyle(fontSize: 11),
-                      ),
+                subtitle: const Text(
+                  'Tap photo to view  •  Long-press to change',
+                  style: TextStyle(fontSize: 11),
+                ),
                 trailing: IconButton(
                   icon: const Icon(Icons.delete_outline),
                   onPressed: () => _confirmDelete(context, basket),
                 ),
-                onTap: () => _showPhotoOptions(context, basket),
+                onTap: () => _viewPhoto(context, basket),
+                onLongPress: () => _showPhotoOptions(context, basket),
               );
             },
           );
@@ -51,6 +51,23 @@ class BasketsScreen extends StatelessWidget {
       floatingActionButton: FloatingActionButton(
         onPressed: () => _showAddDialog(context),
         child: const Icon(Icons.add),
+      ),
+    );
+  }
+
+  void _viewPhoto(BuildContext context, Basket basket) {
+    if (basket.imagePath == null || !File(basket.imagePath!).existsSync()) {
+      // No photo yet — open edit sheet instead
+      _showPhotoOptions(context, basket);
+      return;
+    }
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Image.file(File(basket.imagePath!)),
+        ),
       ),
     );
   }
@@ -75,11 +92,6 @@ class BasketsScreen extends StatelessWidget {
             ),
             if (basket.imagePath != null) ...[  
               ListTile(
-                leading: const Icon(Icons.image),
-                title: const Text('View photo'),
-                onTap: () => Navigator.pop(ctx, 'view'),
-              ),
-              ListTile(
                 leading: const Icon(Icons.delete, color: Colors.red),
                 title: const Text('Remove photo',
                     style: TextStyle(color: Colors.red)),
@@ -92,19 +104,6 @@ class BasketsScreen extends StatelessWidget {
     );
 
     if (choice == null || !context.mounted) return;
-
-    if (choice == 'view') {
-      showDialog(
-        context: context,
-        builder: (ctx) => Dialog(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Image.file(File(basket.imagePath!)),
-          ),
-        ),
-      );
-      return;
-    }
 
     if (choice == 'remove') {
       final imagePath = basket.imagePath;
